@@ -1,0 +1,4 @@
+ourI raw: FID=25.915
+ourI post: FID=38.776
+ourIII raw: FID=7.709
+ourIII post: FID=32.046

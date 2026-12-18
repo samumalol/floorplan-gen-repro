@@ -1,0 +1,16 @@
+diff --git a/misc/utils.py b/misc/utils.py
+index e57a110..1c7176b 100644
+--- a/misc/utils.py
++++ b/misc/utils.py
+@@ -27,7 +27,10 @@ from skimage.transform import resize as imresize
+ # import pycocotools.mask as mask_utils
+ import glob
+ from PIL import Image, ImageDraw, ImageOps, ImageFilter, ImageFont, ImageColor
+-from pygraphviz import *
++try:  # repro patch: pygraphviz needs system Graphviz; only used for graph drawing layouts
++    from pygraphviz import *
++except ImportError:
++    pass
+ import cv2
+ from torchvision.utils import save_image
+ import networkx as nx

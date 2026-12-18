@@ -1,0 +1,10 @@
+# data, weights and third-party code are never committed (licences + size)
+*.npy
+*.npz
+*.pth
+*.pt
+*.mat
+*.pkl
+*.7z
+*.zip
+__pycache__/

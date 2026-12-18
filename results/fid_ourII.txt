@@ -1,0 +1,4 @@
+nA=1000 nB=1000  FID=12.155  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=runs/maskplan_ourII/raw
+nA=1000 nB=1000  FID=34.225  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=runs/maskplan_ourII/post
+nA=1000 nB=1000  FID=5.705  | A=maskplan_author_samples/Base_Deep_cross/iteration/raw  B=runs/maskplan_ourII/raw
+nA=1000 nB=1000  FID=4.549  | A=maskplan_author_samples/Base_Deep_cross/iteration/post  B=runs/maskplan_ourII/post

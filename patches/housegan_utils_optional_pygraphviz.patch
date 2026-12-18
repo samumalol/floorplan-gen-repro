@@ -1,0 +1,16 @@
+diff --git a/utils.py b/utils.py
+index 617bc78..5bad462 100644
+--- a/utils.py
++++ b/utils.py
+@@ -29,7 +29,10 @@ import glob
+ from PIL import Image, ImageDraw, ImageOps, ImageFilter, ImageFont, ImageColor
+ import matplotlib.pyplot as plt
+ import random
+-from pygraphviz import *
++try:  # repro patch: pygraphviz needs system Graphviz; only used by draw_graph (training viz)
++    from pygraphviz import *
++except ImportError:
++    pass
+ import cv2
+ from torchvision.utils import save_image
+ 

@@ -1,0 +1,5 @@
+nA=1000 nB=1000  FID=34.866  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=maskplan_author_samples/Base_Deep_cross/iteration/post
+nA=1000 nB=1000  FID=8.954  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=maskplan_author_samples/Base_Deep_cross/iteration/raw
+nA=8078 nB=8078  FID=31.811  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=maskplan_author_samples/Base_Deep_cross/iteration/post
+nA=8078 nB=8078  FID=5.708  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=maskplan_author_samples/Base_Deep_cross/iteration/raw
+nA=1000 nB=1000  FID=5.235  | A=MaskPLAN/Inference/GroundTruth_cross/raw  B=MaskPLAN/Inference/GroundTruth_cross/raw

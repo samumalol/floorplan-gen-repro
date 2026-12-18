@@ -1,0 +1,16 @@
+chunk0 raw: FID=8.954
+chunk0 post: FID=34.866
+chunk1 raw: FID=9.330
+chunk1 post: FID=36.166
+chunk2 raw: FID=9.332
+chunk2 post: FID=35.641
+chunk3 raw: FID=9.752
+chunk3 post: FID=35.980
+chunk4 raw: FID=9.386
+chunk4 post: FID=34.928
+chunk5 raw: FID=9.334
+chunk5 post: FID=34.216
+chunk6 raw: FID=9.879
+chunk6 post: FID=35.349
+chunk7 raw: FID=10.085
+chunk7 post: FID=36.226
