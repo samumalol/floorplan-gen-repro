@@ -1,114 +1,131 @@
-# Floor-plan generation: reproduction results
+# Floor plan generation
 
-Re-running published learning-based floor-plan generators from their public code and released weights, changing the original code as little as possible, to see which reported numbers hold up (Fall 2026).
+We reviewed nine studies on residential floor plan generation and ran four released models. House-GAN came close to its published image score, but the generated layouts required more edits to recover the requested room connections. Graph2Plan reproduced the initial box accuracy more closely than the refinement gain. MaskPLAN preserved the ordering of its input settings. House-GAN++ ran on six examples.
 
-![Outputs of the four reproduced models](results/overview.png)
+[Read the four-page report](report/floorplan_generation.pdf) · [Download the nine BibTeX entries](report/floorplans.bib) · [Inspect all 1,000 GED scores](checks/ged.csv)
 
-*One row per model (columns: input, ground truth, generated). House-GAN's boxes overlap and sometimes lose rooms; House-GAN++ adds doors and non-rectangular rooms; MaskPLAN's clean-up step turns masks into rectangles; Graph2Plan's refinement tightens the boxes.*
+![Four rows of outputs from House-GAN, House-GAN++, MaskPLAN and Graph2Plan](report/figs/fig1_repro.png)
+
+*Figure 1. The first two rows pair an input graph and reference plan with three generated layouts. The MaskPLAN row shows partial input, reference, raw prediction, post-processed prediction and the authors’ archived output. The Graph2Plan row shows reference, initial and refined boxes followed by the raster prediction. Each row uses a different example.*
 
 ## Results
 
-Paper's numbers vs. mine, using the authors' released models and test sets. FID compares generated plans with real ones and graph edit distance (GED) counts the edits between the generated and the input room graph (lower is better for both); IoU is box overlap with the real plan (higher is better).
+Compare the published and local values **within each row**. The models use different datasets and protocols. A lower Fréchet Inception Distance (FID) means the two image feature distributions are closer. A lower graph edit distance (GED) means fewer edits are needed to match the room graphs. Higher intersection over union (IoU) means greater overlap with reference boxes.
 
-| Paper | Metric | Paper's | Mine | Matches? |
-|---|---|---|---|---|
-| House-GAN | FID (10–12 rooms) | 11.6 | **11.73** | yes |
-| | GED (10–12 rooms) | 3.9 | 5.8–6.6 | no; 8.7% of rooms vanish |
-| House-GAN++ | FID / GED (8 rooms) | 32.9 / 3.9 | — | runs; test set needs RPLAN |
-| MaskPLAN | FID with outline only / 25% / full input | 4.18 / 1.74 / 0.14 | 25.9 / 12.2 / 7.7 | order yes, values no |
-| Graph2Plan | room-box IoU before / after refinement | 0.54 / 0.66 | 0.55 / 0.57 | first yes, second no |
+| Model | Evaluation | Published | Local run | Sample |
+|---|---|---:|---:|---|
+| House-GAN | FID, 10-12 rooms | 11.6 | **11.730** | 5,000 reference plans and 50,000 predictions |
+| House-GAN | GED, 10-12 rooms | 3.9 | **6.071** | 1,000 graph pairs, room types ignored locally |
+| House-GAN++ | FID / GED, 8 rooms | 32.9 / 3.9 | Inference only | 6 example graphs and 24 outputs |
+| Graph2Plan | Box IoU, initial / refined | 0.54 / 0.66 | **0.550 / 0.568** | 82,269 boxes in 12,110 plans |
+| MaskPLAN I | FID, outline only | 4.182 | **25.915** | 1,000 sites |
+| MaskPLAN II | FID, 25% of attributes | 1.741 | **12.155** | Same sites |
+| MaskPLAN III | FID, types, locations and adjacency | 0.139 | **7.709** | Same sites |
 
-What stood out:
+All MaskPLAN settings include the boundary. The table uses raw images for local FID and excludes MATLAB alignment for Graph2Plan. Most local scores come from one run. Local FID uses `pytorch-fid` with 2,048-dimensional Inception features.
 
-- **Only some numbers can be reproduced.** For each of House-GAN, MaskPLAN and Graph2Plan, one main number matched the paper and another did not.
-- **The released models and metrics don't always match the papers.** House-GAN releases a 500k-iteration model while its script expects 200k, and Graph2Plan only releases the model behind its online demo. Some evaluation scripts were never released, so how metrics such as GED are computed had to be worked out. MaskPLAN's reported FIDs (1.74, 0.14) are lower than the FID between two random sets of real plans (5.2), so they cannot be the standard FID; MaskPLAN's README setting for "Our III" also does not fix the room count.
-- **Old code needs work on new hardware.** The papers used 2019–2021 software that does not run on current GPUs, and MaskPLAN's 1-billion-parameter model had to run on CPU.
+## Reproduction analysis
 
-## Analysis
+### House-GAN
 
-### House-GAN: FID matches, GED does not
+The filtered dataset contained 117,587 plans before the room-count split. The five groups contained 7,393, 28,170, 42,635, 30,625 and 8,764 plans. We used the 10-12-room group and generated ten variations for each of 5,000 inputs.
 
-- **The evaluation pipeline is not the cause.** The filtered training data has exactly 117,587 plans, and the five room-count groups (7,393 / 28,170 / 42,635 / 30,625 / 8,764) match the paper's Table 1. Real plans passed through the same rasterize-and-read-back pipeline score a GED of 0.28, so quantization adds little error. Relaxing the per-pair GED timeout from 15 s to 60 s changes the result by at most 0.2.
-- **Vanishing rooms drive the gap.** 8.7% of generated room masks are empty, and 57% of plans lose at least one room (0% for real plans). Plans that keep all their rooms score a GED of 5.3–6.0; plans that lose a room score 7.4–8.9. Generated room boxes overlap over 37% of the plan area, against 20% for real plans.
-- **Possible explanations.** (1) The released checkpoint is the 500k-iteration model, while the inference script expects a 200k one. (2) The paper does not define its GED (type matching, timeouts, sample size), and the repo's `evaluate.py` depends on modules that are not in the repo. (3) The authors may have filtered out plans with missing rooms before evaluating.
+- **Graph matching.** We used the first variation for the first 1,000 inputs. We kept one node per requested room, including rooms with empty masks. We connected two boxes if their separation on each axis was below 0.03 in normalized coordinates. Each edge insertion or deletion cost one, and room types were ignored.
+- **Exact search.** The 15-second search timed out on 462 pairs and gave a mean upper bound of 6.463. Branch and bound improved 148 scores and established an exact mean of **6.071** under the local definition. Reversing the graphs and renumbering the nodes reproduced all 1,000 scores. Applying the same extraction to reference plans yielded 0.284.
+- **Empty masks.** Of 542,810 masks, 47,238 (8.7%) were empty. At least one mask was empty in 28,444 of 50,000 layouts (56.9%). Multiple boxes covered 37.0% of the total area covered by generated boxes, compared with 19.7% for reference plans.
 
-### Graph2Plan: initial boxes match, refinement does not
+| Requested rooms | All masks nonempty, n | Mean GED | At least one empty mask, n | Mean GED |
+|---|---:|---:|---:|---:|
+| 10 | 211 | 4.20 | 199 | 6.09 |
+| 11 | 162 | 5.80 | 191 | 6.59 |
+| 12 | 76 | 6.30 | 161 | 8.06 |
+| **All** | **449** | **5.131** | **551** | **6.837** |
 
-- **Setup matches the paper.** The data split is exactly the paper's (56,511 / 12,108 / 12,110 = 70/15/15), the ground truth uses the gap-filled boxes (`gtBoxNew`) as in §6.1, and the default training config is the paper's Setting 5. Averaging per plan instead of per box gives the same numbers (0.554 / 0.570).
-- **Refinement barely helps.** It improves 56.3% of boxes, but the median per-box gain is only 0.016, against +0.11 in the paper.
-- **Likely causes.** Since the initial boxes match, the backbone is fine. The only released model (`Interface/model/model.pth`) is the one deployed for the interactive demo, not necessarily the paper's checkpoint, and RoIAlign changed between PyTorch 1.3 / torchvision 0.4 and current versions, which affects only the refinement branch.
-- The Matlab alignment post-processing (paper: 0.75 / 0.80) was not run.
+The association holds within each room count. Its cause remains uncertain. The local checkpoint was saved at 500,000 iterations, while the upstream FID script defaults to 200,000. The effect of that difference was not tested.
 
-### House-GAN++: runs, but the evaluation cannot be rebuilt from the repo
+### House-GAN++
 
-- The released `pretrained.pth` loads cleanly into the generator, and inference works on the 6 bundled samples.
-- `test.py` refines for 10 rounds, fixing the first k room types each round; this matches none of the paper's heur / static / dyna schedules.
-- The official GED script hard-codes a different, unreleased checkpoint and reads its refinement schedule from a hyperopt result (`dict_states`) that is not released; how its FID reference images were made is not described.
-- The bundled samples have 5–7 rooms. If the model was trained with the default `--target_set 8`, they are in its training set, so the demo shows that the code runs, not that the model generalizes.
-- The paper's metrics need RPLAN, which requires an access request.
+The released `pretrained.pth` generated four layouts for each of six bundled graphs with five to seven rooms. The demo fixes a growing set of room types over ten rounds. The [GED evaluation script](https://github.com/ennauata/houseganpp/blob/1bc6e22f7987067e49388af7f38aac21f65b6614/scripts/evaluation_GED_v3.py#L498-L512) defines its own `dict_states` thresholds. We lacked the checkpoint specified there and the held-out RPLAN split. The demo therefore provides no estimate of eight-room test performance.
 
-### MaskPLAN: ordering and the authors' own outputs match, absolute values do not
+### Graph2Plan
 
-- **The paper's FID is not standard FID.** Two disjoint sets of 1,000 real plans give an FID of 5.24 with standard pytorch-fid; the paper's 1.74 and 0.14 are below this noise floor.
-- **Same model and same metric give the same result.** My Our II post-processed FID (34.23) falls within the authors' archived outputs (35.42 ± 0.71 over 8 sets). Comparing my outputs directly with the authors' archive on the same 1,000 plans gives an FID of 4.55–5.71, i.e. the noise floor.
-- **Raw FID is 2.7 higher than the archive** (12.16 vs. 9.51 ± 0.37). Three candidate causes, not yet separated: a 2026-09 code change in how partial inputs are sampled, a change in boundary extraction (first contour → largest contour), and TF 2.15 on CPU vs. TF 2.6 on GPU choosing different tokens at near-ties.
-- **The README's "Our III" setting does not fix the room count.** It gives every room's type but no end token, so 71.8% of plans get extra rooms (7.59 vs. 6.75 on average) and only 28.2% match the room program exactly; the paper's mse_T of 0.00001 implies a fixed count. The pre-change script also crashes with `par_T=1`, so the paper's Our III cannot have come from it with these settings.
-- Room-program accuracy for Our II is 35.6%. My token-level mse_T proxy (0.167) is 34× the paper's 0.00492, whose image-based computation is not released.
+The train, validation and test splits contained 56,511, 12,108 and 12,110 plans. We compared the predictions to the gap-filled reference boxes (`gtBoxNew`). Refinement improved 46,293 of 82,269 boxes (56.3%). The mean gain was **0.0173** and the median was 0.0158. The published increase before alignment was 0.12 (Section 6.6). Giving each plan equal weight yielded 0.554 and 0.570. We used `Interface/model/model.pth` and did not run MATLAB alignment.
 
-### Limitations of this reproduction
+### MaskPLAN
 
-- Each model is evaluated on its own dataset and metric, so the rows of the results table are not comparable with each other.
-- Mostly a single run with seed 0; the papers usually report mean ± std over 5 runs.
-- Not done: re-running MaskPLAN with the pre-change code (~75 min) to separate the raw-FID causes; House-GAN++ metrics (needs RPLAN); Graph2Plan's Matlab post-processing. The 200k House-GAN checkpoint is not available.
-- Full details and commands are in `logs/` (in Chinese).
+All three input settings preserved the published ordering of FID. The absolute scores differed. For setting II, we scored both sets of outputs against the same 1,000 raw reference plans.
 
-## Status of all nine papers reviewed
+| Setting II | Authors’ archived outputs | Our outputs |
+|---|---:|---:|
+| Raw FID | 8.954 | 12.155 |
+| Post-processed FID | 34.866 | 34.225 |
 
-| # | Paper | Official code | Status |
+Two disjoint sets of 1,000 real plans gave an FID of 5.235. That value depends on the sample. It cannot identify how the paper computed FID. The same site IDs also do not guarantee identical sampled partial inputs.
+
+Setting III supplied room types without fixing the end of the sequence. The model added rooms in 718 of 1,000 cases. Counts matched every reference room type in **28.2%** of cases, compared with **35.6%** in setting II. The local count check uses tokens and differs from the paper’s image-based error.
+
+## Nine papers reviewed
+
+The numbering follows the PDF. Papers 1-6 cover room placement and graph-based generation. Papers 7-9 cover vector geometry and partial design inputs. “Review only” means we did not run the model. A dash means no code link is listed here.
+
+| # | Paper | Venue | Code | Local evaluation |
+|---:|---|---|---|---|
+| 1 | [Data-driven interior plan generation for residential buildings](https://wutomwu.github.io/publications/2019-DeepLayout/paper.pdf) | ACM TOG 2019 | — | Review only |
+| 2 | [House-GAN: Relational Generative Adversarial Networks for Graph-constrained House Layout Generation](https://arxiv.org/abs/2003.06988) | ECCV 2020 | [housegan](https://github.com/ennauata/housegan) | FID and exact unlabeled GED |
+| 3 | [Graph Transformer GANs for Graph-Constrained House Generation](https://arxiv.org/abs/2303.08225) | CVPR 2023 | — | Review only |
+| 4 | [House-GAN++: Generative Adversarial Layout Refinement Network towards Intelligent Computational Agent for Professional Architects](https://arxiv.org/abs/2103.02574) | CVPR 2021 | [houseganpp](https://github.com/ennauata/houseganpp) | Inference on six example graphs |
+| 5 | [Graph2Plan: Learning Floorplan Generation from Layout Graphs](https://arxiv.org/abs/2004.13204) | ACM TOG 2020 | [Graph2plan](https://github.com/HanHan55/Graph2plan) | Box IoU before alignment |
+| 6 | [Architectural layout generation using a graph-constrained conditional Generative Adversarial Network (GAN)](https://doi.org/10.1016/j.autcon.2023.105053) | Automation in Construction 2023 | — | Review only |
+| 7 | [HouseDiffusion: Vector Floorplan Generation via a Diffusion Model with Discrete and Continuous Denoising](https://openaccess.thecvf.com/content/CVPR2023/papers/Shabani_HouseDiffusion_Vector_Floorplan_Generation_via_a_Diffusion_Model_With_Discrete_CVPR_2023_paper.pdf) | CVPR 2023 | [house_diffusion](https://github.com/aminshabani/house_diffusion) | Review only |
+| 8 | [Tell2Design: A Dataset for Language-Guided Floor Plan Generation](https://aclanthology.org/2023.acl-long.820/) | ACL 2023 | [Tell2Design](https://github.com/LengSicong/Tell2Design) | Review only |
+| 9 | [MaskPLAN: Masked Generative Layout Planning from Partial Input](https://openaccess.thecvf.com/content/CVPR2024/papers/Zhang_MaskPLAN_Masked_Generative_Layout_Planning_from_Partial_Input_CVPR_2024_paper.pdf) | CVPR 2024 | [MaskPLAN](https://github.com/HangZhangZ/MaskPLAN) | FID and exact room counts by type |
+
+## Reproduce the checks
+
+### Verify the reported GED without datasets or weights
+
+From the repository root, run the following with Python 3.10 or later. The script reads the included [per-pair results](checks/ged.csv) using the Python standard library. It checks the counts, means and bounds used in Figure 2.
+
+```sh
+python checks/summary.py
+```
+
+### Recompute GED from a saved House-GAN run
+
+Use Python with NumPy and Node.js. The example assumes that `runs/D_full/` contains `samples.npz` and `samples_compat_house-gan.npy` from the [House-GAN run log](logs/REPRO_housegan.md). Substitute your run directory if it lives elsewhere. The commands regenerate `checks/graphs.json` and replace `checks/ged.csv`. Keep a copy of the original CSV if you use different predictions.
+
+```sh
+python checks/prepare.py runs/D_full
+node checks/exact.cjs
+python checks/summary.py
+```
+
+The [algorithm notes](checks/README.txt) explain the search bounds and the node permutations stored in the CSV. The reported 6.071 applies to this sample and this unlabeled graph construction. The checks do not rerun neural inference.
+
+### Run the models
+
+The original experiments used Windows and an RTX 5080. House-GAN, House-GAN++ and Graph2Plan ran on PyTorch 2.11. MaskPLAN ran on TensorFlow 2.15 on CPU with a batch size of 64. The Chinese logs preserve the original commands, environment changes and intermediate results. Use the table above for the final scores. In particular, the earlier timeout estimates in the logs predate the exact GED calculation.
+
+| Model | Upstream revision | Setup and commands | Saved example |
 |---|---|---|---|
-| 1 | House-GAN (ECCV 2020) | [ennauata/housegan](https://github.com/ennauata/housegan) | **Reproduced partly**: FID ✅ 11.73 vs 11.6; GED ❌ 5.8–6.6 vs 3.9 |
-| 2 | House-GAN++ (CVPR 2021) | [ennauata/houseganpp](https://github.com/ennauata/houseganpp) | Inference runs on the 6 bundled samples; metrics need RPLAN |
-| 3 | Aalaei et al., *Automation in Construction* 2023 | none (author's `Graph2Layout` is a stub: no model, no weights) | Not reproducible |
-| 4 | MaskPLAN (CVPR 2024) | [HangZhangZ/MaskPLAN](https://github.com/HangZhangZ/MaskPLAN) | **Reproduced partly**: I > II > III ordering ✅, matches authors' own outputs ✅; absolute FID ❌; README's "Our III" setting doesn't fix room count |
-| 5 | Graph2Plan (SIGGRAPH 2020) | [HanHan55/Graph2plan](https://github.com/HanHan55/Graph2plan) | **Reproduced partly**: initial box IoU ✅ 0.55 vs 0.54; refined ❌ 0.57 vs 0.66; Matlab post-processing not run |
-| 6 | Wu et al., Data-driven interior plan generation (SIGGRAPH Asia 2019) | USTC drive (not GitHub) | Not started |
-| 7 | HouseDiffusion (CVPR 2023) | [aminshabani/house_diffusion](https://github.com/aminshabani/house_diffusion) | Not started (needs RPLAN) |
-| 8 | Tell2Design (ACL 2023) | [LengSicong/Tell2Design](https://github.com/LengSicong/Tell2Design) | Not started |
-| 9 | Graph Transformer GANs / GTGAN (CVPR 2023) | none found | Not reproducible |
+| House-GAN | [`1afeabd`](https://github.com/ennauata/housegan/tree/1afeabd) | [Run log](logs/REPRO_housegan.md) | [Sample sheet](results/housegan_sheet.png) |
+| House-GAN++ | [`1bc6e22`](https://github.com/ennauata/houseganpp/tree/1bc6e22) | [Run log](logs/REPRO_houseganpp.md) | [Sample sheet](results/houseganpp_sheet.png) |
+| Graph2Plan | [`3e53c47`](https://github.com/HanHan55/Graph2plan/tree/3e53c47) | [Run log](logs/REPRO_graph2plan.md) | [Sample sheet](results/graph2plan_sheet.png) |
+| MaskPLAN | [`4af728a`](https://github.com/HangZhangZ/MaskPLAN/tree/4af728a) | [Run log](logs/REPRO_maskplan.md) | [Comparison](results/maskplan_compare.png) |
 
-Third-party repos were used at these commits: housegan `1afeabd`, houseganpp `1bc6e22`, MaskPLAN `4af728a`, Graph2plan `3e53c47`.
+Obtain third-party repositories, datasets and weights separately from the authors. Follow the directory layouts in the run logs and apply the optional PyGraphviz patches where indicated. RPLAN requires an access request. The report and sample sheets include selected examples for research use.
 
-## What's here
+## Repository contents
 
-```
-logs/      one reproduction log per paper (in Chinese): setup, every deviation, numbers, open questions
-results/   metric outputs and sample-output sheets
-tools/     all scripts written for this work (see below)
-patches/   the only edits made to third-party code (optional pygraphviz import)
-```
-
-| Script | Purpose |
+| Directory | Contents |
 |---|---|
-| `tools/gen_housegan.py` | House-GAN: generate N variations for held-out bubble diagrams; rasterize like `compute_FID.py`; save boxes |
-| `tools/compat_housegan.py` | House-GAN compatibility: graph edit distance (three variants) between input and generated bubble diagrams |
-| `tools/scan_pickle.py` | List the globals a pickle/`.npy` would import, before loading it |
-| `tools/demo_houseganpp.py` | House-GAN++: the repo's `test.py` procedure on local paths, several variations, ground truth alongside |
-| `tools/maskplan_batch_infer.py` | MaskPLAN: batched version of `Inference/MaskPLAN_Inference_iterate_cross_Deep.py` (pixel-identical outputs, checked on 4 sites × raw/post) |
-| `tools/maskplan_token_mse.py` | MaskPLAN: token-level proxy for mse_T (room-programme counts) |
-| `tools/fid_lists.py` | FID (pytorch-fid InceptionV3) between two image sets given id lists |
-| `tools/g2p_run.py` | Graph2Plan: run the unmodified `Network/train.py` on PyTorch 2.x (shims `torch._six` for ignite 0.2.1) |
-| `tools/overview_fig.py` | The overview figure above |
-
-## Not included, and where to get it
-
-- **Datasets and weights.** Download them from each official repo. The House-GAN data (SFU) and RPLAN may not be redistributed. MaskPLAN's checkpoint is 10.4 GB on Google Drive.
-- **Third-party code.** Clone it at the commits above, then apply `patches/` where noted.
-
-## Environment notes (RTX 5080, Windows)
-
-- Blackwell GPUs need PyTorch ≥ 2.7 (CUDA 12.8). House-GAN, House-GAN++ and Graph2Plan run on PyTorch 2.11 with the small shims above.
-- MaskPLAN's TF 2.6 / CUDA 11 stack does not support the card, and TF-DirectML was slower than CPU, so it ran on TF 2.15 CPU (Keras 2 reads the HDF5 `.keras` files). The ~1B-parameter model takes about 4 s per site in batches of 64.
+| [report/](report/) | Four-page PDF, original comparison figure and nine BibTeX entries |
+| [checks/](checks/) | Exact GED solver, input preparation, summary script and 1,000 per-pair scores |
+| [logs/](logs/) | Four original run logs in Chinese |
+| [results/](results/) | Sample sheets, Graph2Plan metrics, FID comparisons and MaskPLAN token statistics |
+| [tools/](tools/) | Original generation and evaluation scripts, including the historical figure script |
+| [patches/](patches/) | Optional PyGraphviz import patches for House-GAN and House-GAN++ |
 
 ## Attribution
 
-`tools/maskplan_batch_infer.py` copies MaskPLAN's rendering and post-processing code verbatim (MIT License, Copyright (c) 2024 HangZhangZ). `tools/compat_housegan.py` copies `is_adjacent` from House-GAN (GPL-3.0, research use only). Everything else in `tools/` was written for this work. The sample sheets in `results/` show model outputs next to test-set plans from the House-GAN (LIFULL) and RPLAN data, for research use only.
+`tools/maskplan_batch_infer.py` includes rendering and post-processing code from MaskPLAN (MIT License, Copyright © 2024 HangZhangZ). `tools/compat_housegan.py` uses the House-GAN adjacency rule from `is_adjacent`. Consult the upstream projects for their respective code, weight and dataset terms. The examples include plans derived from LIFULL and RPLAN.
